@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+*.tgz
+*.sqlite
+*.sqlite3
+*.db
+*.xlsx
+*.csv
+dist/
+.astro/
+config.json
