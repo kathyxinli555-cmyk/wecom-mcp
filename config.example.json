@@ -1,0 +1,8 @@
+{
+  "recipients": {
+    "我的通知群": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=群机器人的key"
+  },
+  "sheets": {
+    "我的表": { "docid": "s3_...", "sheet_id": "...", "readonly": true }
+  }
+}

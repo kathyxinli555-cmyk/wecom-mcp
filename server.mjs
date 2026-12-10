@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// WeCom MCP: send messages + read/write smart sheets via wecom-cli on the server (over a restricted SSH key).
+// WeCom MCP: send messages + read/write smart sheets via wecom-cli, on this computer or on a server (restricted SSH key).
 // Everything writable is limited to the allowlists in config.json.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -13,12 +13,24 @@ const config = JSON.parse(readFileSync(new URL("./config.json", import.meta.url)
 const recipients = config.recipients; // { name: userid or chat_id }
 const sheets = config.sheets; // { name: { docid, sheet_id } }
 
+// With "ssh" in config.json: run wecom-cli on the server (the gate reads the payload from stdin).
+// Without it: run the wecom-cli installed on this computer, as whoever ran `wecom-cli init` here.
+function command(words, payload) {
+  if (config.ssh) {
+    const key = config.ssh.key.replace(/^~/, homedir());
+    return ["ssh", ["-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "LogLevel=ERROR",
+      "-o", "ConnectTimeout=15", config.ssh.target, words], JSON.stringify(payload)];
+  }
+  const args = [...words.split(" "), "--json", JSON.stringify(payload)];
+  // npm's Windows shim is a .cmd that can't be spawned without a shell, so run its JS entry with node.
+  const js = config.cli || (process.platform === "win32" && join(process.env.APPDATA, "npm/node_modules/@wecom/cli/bin/wecom.js"));
+  return js ? [process.execPath, [js, ...args], ""] : ["wecom-cli", args, ""];
+}
+
 export function wecom(words, payload) {
-  const key = config.ssh.key.replace(/^~/, homedir());
-  const args = ["-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "LogLevel=ERROR",
-    "-o", "ConnectTimeout=15", config.ssh.target, words];
+  const [cmd, args, stdin] = command(words, payload);
   return new Promise((resolve, reject) => {
-    const p = spawn("ssh", args, { windowsHide: true });
+    const p = spawn(cmd, args, { windowsHide: true });
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));
@@ -33,7 +45,7 @@ export function wecom(words, payload) {
       delete json.extra_identity_context;
       resolve(json);
     });
-    p.stdin.end(JSON.stringify(payload));
+    p.stdin.end(stdin);
   });
 }
 
